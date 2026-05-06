@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Engineering Barrier Simulator - R28</title>
+    <style>
+        :root {
+            --app-w: 1906px;
+            --app-h: 943px;
+            --sidebar-bg: #161b22;
+            --viewport-bg: #0d1117;
+            --accent: #58a6ff;
+            --success: #238636;
+            --danger: #f85149;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        
+        body { 
+            margin: 0; background: #222; display: flex; 
+            justify-content: center; align-items: center; height: 100vh; overflow: hidden; 
+        }
+
+        #main-viewport { 
+            width: var(--app-w); height: var(--app-h); background: var(--viewport-bg); 
+            display: flex; flex-direction: column; border: 1px solid #30363d; position: relative; color: #c9d1d9;
+        }
+
+        header { padding: 15px 30px; background: var(--sidebar-bg); border-bottom: 1px solid #30363d; }
+        h1 { margin: 0; font-size: 24px; color: var(--accent); }
+
+        .content-layout { display: flex; flex: 1; overflow: hidden; }
+
+        .sidebar {
+            width: 480px; background: var(--sidebar-bg); border-right: 1px solid #30363d;
+            padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto;
+        }
+
+        .main-simulation { flex: 1; display: flex; flex-direction: row; padding: 20px; background: #000; position: relative; }
+        .simulation-container { flex: 3; display: flex; flex-direction: column; gap: 15px; position: relative; }
+
+        #collision-warning {
+            position: absolute; top: 20px; left: 20px; background: #f85149;
+            color: white; padding: 15px 25px; border-radius: 4px; font-weight: bold; font-size: 18px;
+            z-index: 100; display: none; border: 2px solid #fff; box-shadow: 0 0 30px rgba(248, 81, 73, 0.6);
+            animation: blink 0.4s infinite alternate;
+        }
+
+        @keyframes blink { from { opacity: 1; transform: scale(1); } to { opacity: 0.8; transform: scale(1.02); } }
+
+        .right-info-panel {
+            flex: 1; margin-left: 20px; background: #0d1117; border: 1px solid #30363d;
+            border-radius: 6px; display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        .info-section { padding: 0 20px 20px 20px; overflow-y: auto; flex: 1; background: #0d1117; }
+        .info-section:not(:last-child) { border-bottom: 1px solid #30363d; }
+
+        h3 { color: var(--accent); font-size: 16px; margin: 0; padding: 15px 0 10px 0; border-bottom: 1px solid #30363d; position: sticky; top: 0; background: #0d1117; z-index: 10; }
+        .info-text { font-size: 13px; line-height: 1.6; color: #8b949e; margin-top: 15px; }
+        .formula { font-family: 'Courier New', monospace; color: #d29922; background: #161b22; padding: 6px; border-radius: 3px; display: block; margin: 8px 0; font-size: 12px; }
+
+        .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .input-group { display: flex; flex-direction: column; }
+        .input-group label { font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #8b949e; text-transform: uppercase; }
+        .input-group input, .input-group select { padding: 8px; background: #0d1117; border: 1px solid #30363d; color: #f0f6fc; border-radius: 4px; font-size: 13px; }
+
+        .controls { display: flex; gap: 8px; margin-top: 10px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 12px; color: #fff; }
+        #btn-open { background: var(--success); }
+        #btn-stop { background: #484f58; }
+        #btn-close { background: #da3633; }
+
+        .simulation-canvas { flex: 1; width: 100%; background: #050505; border: 1px solid #30363d; border-radius: 4px; overflow: hidden; position: relative; }
+        .ground { position: absolute; bottom: 0; width: 100%; height: 40px; background: #1c2128; border-top: 2px solid #30363d; z-index: 1; }
+        .barrier-housing { position: absolute; left: 100px; width: 70px; background: #d29922; border-radius: 8px 8px 0 0; z-index: 5; }
+        .pivot-point { position: absolute; left: 135px; width: 14px; height: 14px; background: #ff3e3e; border-radius: 50%; transform: translate(-50%, 50%); z-index: 20; border: 2px solid #fff; }
+        
+        .arm-root { position: absolute; left: 135px; transform-origin: 0% 50%; z-index: 15; display: flex; align-items: center; }
+        .segment { height: 14px; border: 1px solid #000; position: relative; }
+        .seg-1 { background: repeating-linear-gradient(90deg, #da3633, #da3633 20px, #fff 20px, #fff 40px); z-index: 16; }
+        .seg-2 { background: repeating-linear-gradient(90deg, #da3633, #da3633 20px, #fff 20px, #fff 40px); position: absolute; left: 100%; transform-origin: 0% 50%; z-index: 16; }
+        .joint-dot { position: absolute; right: -8px; top: -1px; width: 16px; height: 16px; background: #3498db; border-radius: 50%; border: 1px solid #fff; z-index: 50; }
+        
+        .curb-stone {
+            position: absolute; width: 24px; background: #e0e0e0; border: 2px solid #000; bottom: 40px; z-index: 5;
+            clip-path: polygon(20% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 20%);
+        }
+
+        .dim-line-v { position: absolute; left: 60px; border-left: 2px solid #f85149; z-index: 30; }
+        .dim-line-v::before { content: '▲'; position: absolute; left: -6.5px; top: -5px; color: #f85149; font-size: 10px; }
+        .dim-line-v::after { content: '▼'; position: absolute; left: -6.5px; bottom: -5px; color: #f85149; font-size: 10px; }
+        .dim-line-h-pivot { position: absolute; left: 60px; width: 75px; border-top: 2px solid #f85149; z-index: 30; }
+        .dim-text-v { position: absolute; left: -48px; top: 50%; transform: translateY(-50%) rotate(-90deg); color: #f85149; font-size: 11px; font-weight: bold; }
+        
+        .timer { position: absolute; top: 20px; right: 20px; font-family: monospace; font-size: 2.5rem; color: #39ff14; z-index: 60; text-shadow: 0 0 10px rgba(57,255,20,0.5); }
+        .lsh-line { position: absolute; left: 0; width: 100%; border-top: 2px dashed #f85149; z-index: 2; opacity: 0.6; }
+        .lsh-label { position: absolute; left: 10px; color: #f85149; font-size: 12px; font-weight: bold; background: #000; padding: 2px 5px; border-radius: 3px; }
+
+        .analysis-box { margin-top: 15px; padding: 15px; background: #0d1117; border-radius: 6px; border-left: 4px solid var(--accent); }
+        .res-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+        .res-val { color: var(--accent); font-weight: bold; }
+        .vendor-note { font-size: 11px; color: #8b949e; font-style: italic; margin-top: 8px; border-top: 1px solid #30363d; padding-top: 8px; line-height: 1.4; }
+
+        .disclaimer-left { font-size: 11px; color: #8b949e; line-height: 1.5; margin-top: 10px; padding: 10px; border: 1px solid #30363d; border-radius: 4px; background: rgba(248, 81, 73, 0.05); }
+    </style>
+</head>
+<body>
+
+<div id="main-viewport">
+    <header>
+        <h1>Parking Barrier Performance Simulator</h1>
+    </header>
+
+    <div class="content-layout">
+        <div class="sidebar">
+            <div class="input-grid">
+                <div class="input-group" style="grid-column: 1/-1;">
+                    <label>ARM type Selection</label>
+                    <select id="armType" onchange="calculate()">
+                        <option value="articulated">Articulated (Low Headroom)</option>
+                        <option value="straight">Straight Arm</option>
+                    </select>
+                </div>
+                <div class="input-group"><label>Road Clear Width (cm)</label><input type="number" id="roadWidthCM" value="400" step="5" oninput="calculate()"></div>
+                <div class="input-group"><label>Arm Length (cm)</label><input type="number" id="armLengthCM" value="370" step="5" oninput="calculate()"></div>
+                <div class="input-group"><label>Pivot FFL (cm)</label><input type="number" id="pivotFFLCM" value="88" step="1" oninput="calculate()"></div>
+                <div class="input-group"><label>Tip Clearance (cm)</label><input type="number" id="tipClearanceCM" value="30" readonly style="background: #161b22; color: #8b949e;"></div>
+                <div class="input-group"><label>LSH (cm)</label><input type="number" id="lshCM" value="250" step="10" oninput="calculate()"></div>
+                <div class="input-group"><label>Arm Weight (kg)</label><input type="number" id="weight" value="12" step="0.5" oninput="calculate()"></div>
+                <div class="input-group"><label>Motor Torque (Nm)</label><input type="number" id="motorTorque" value="100" step="10" oninput="calculate()"></div>
+                <div class="input-group"><label>Safety Factor (SF)</label><input type="number" id="safetyFactor" step="0.1" value="1.0" oninput="calculate()"></div>
+            </div>
+
+            <div class="input-group">
+                <label>Articulation Point (L1 - cm from Pivot)</label>
+                <input type="range" id="l1_range" min="50" max="500" value="200" oninput="calculate()">
+                <span style="color:var(--accent); font-weight:bold; font-size: 12px;" id="l1_val">200 cm</span>
+            </div>
+
+            <div class="controls">
+                <button id="btn-open" class="btn" onclick="animateBarrier('open')">OPEN</button>
+                <button id="btn-stop" class="btn" onclick="stopAnimation()">STOP</button>
+                <button id="btn-close" class="btn" onclick="animateBarrier('close')">CLOSE</button>
+            </div>
+
+            <div class="analysis-box">
+                <div class="res-row"><span>Calculated Clear Arm Length:</span> <span class="res-val" id="resClearArm">0 cm</span></div>
+                <div class="res-row"><span>Required Net Torque:</span> <span class="res-val" id="resTorque">0 Nm</span></div>
+                <div class="res-row"><span>Opening Time:</span> <span class="res-val" id="resTime">0.0s</span></div>
+                <div class="vendor-note">
+                    <strong>Note:</strong> Based on the model and type of barrier used, additional length MUST be added to the calculated value of arm length to account for vendor-specific mounting brackets and internal balancing mechanisms.
+                </div>
+            </div>
+
+            <div class="disclaimer-left">
+                <strong>ENGINEERING DISCLAIMER (EXTENDED):</strong> 
+                This simulation serves as a preliminary site-assessment tool only. It does not account for centrifugal forces, extreme wind shears, or spring fatigue over time. Actual structural clearance must be verified on-site with physical measurement before procurement. A Safety Factor (SF) below 1.2 is not recommended for high-duty cycles.
+            </div>
+        </div>
+
+        <div class="main-simulation">
+            <div class="simulation-container">
+                <div id="collision-warning">⚠️ LSH COLLISION DETECTED</div>
+                <div class="simulation-canvas">
+                    <div class="timer" id="timer">0.00s</div>
+                    <div class="lsh-line" id="lshLine"><span class="lsh-label" id="lshLabel">LSH: 250 cm</span></div>
+                    
+                    <div class="dim-line-v" id="dimFFL"><span class="dim-text-v" id="dimFFLText">88 cm</span></div>
+                    <div class="dim-line-h-pivot" id="dimFFLH"></div>
+
+                    <div class="ground"></div>
+                    <div class="barrier-housing" id="housing"></div>
+                    <div class="curb-stone" id="curbVisual"></div>
+
+                    <div class="arm-root" id="armRoot">
+                        <div class="segment seg-1" id="seg1">
+                            <div class="joint-dot" id="jointVis"></div>
+                            <div class="segment seg-2" id="seg2"></div>
+                        </div>
+                    </div>
+                    <div class="pivot-point" id="pivotVisual"></div>
+                </div>
+            </div>
+
+            <div class="right-info-panel">
+                <div class="info-section">
+                    <h3>How to use manual</h3>
+                    <div class="info-text">
+                        <p><strong>1. ARM Type:</strong> Evaluate site headroom. Use **Articulated** for low-ceiling basements to prevent ceiling impact during the vertical sweep.</p>
+                        <p><strong>2. Road Clearance:</strong> Enter site **Road Clear Opening Width**. Ensure Tip Clearance remains positive to avoid sidewalk collision.</p>
+                        <p><strong>3. LSH Calibration:</strong> Match the LSH to the lowest structural beam. Monitor the red warning—it triggers the moment the **top edge** of the arm touches the LSH plane.</p>
+                    </div>
+                </div>
+                
+                <div class="info-section">
+                    <h3>Calculation Base</h3>
+                    <div class="info-text">
+                        <p><strong>Safety Factor (SF) Detail:</strong><br>
+                        The Safety Factor compensates for real-world environmental and mechanical resistance variables such as wind load, pivot friction, and spring fatigue.</p>
+                        <span class="formula">T_final = [(m·g·L/2)·0.2·1.4] × SF</span>
+                        <p>• <strong>SF 1.0:</strong> Minimum theoretical value (Lab conditions).<br>
+                        • <strong>SF 1.2 - 1.4:</strong> Standard recommended range for parking garages.<br>
+                        • <strong>SF 1.5 - 1.8:</strong> Required for open-air sites subject to high wind shears or industrial heavy-duty booms.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentAngle = 0, startTime = null, duration = 3000, direction = 'stop';
+    const SCALE = 1.5, GROUND_Y = 40;
+    const ARM_THICKNESS_CM = 14;
+
+    function calculate() {
+        const roadCM = parseFloat(document.getElementById('roadWidthCM').value) || 0;
+        const armLengthCM = parseFloat(document.getElementById('armLengthCM').value) || 0;
+        const pFFLCM = parseFloat(document.getElementById('pivotFFLCM').value) || 0;
+        const lshCM = parseFloat(document.getElementById('lshCM').value) || 0;
+        const weight = parseFloat(document.getElementById('weight').value) || 0;
+        const motorT = parseFloat(document.getElementById('motorTorque').value) || 1;
+        const sf = parseFloat(document.getElementById('safetyFactor').value) || 1.0;
+        const l1_cm = parseFloat(document.getElementById('l1_range').value);
+
+        document.getElementById('resClearArm').textContent = armLengthCM + " cm";
+        document.getElementById('tipClearanceCM').value = roadCM - armLengthCM;
+
+        const L_m = armLengthCM / 100;
+        const inertia = (1/3) * weight * Math.pow(L_m, 2);
+        const netTorque = (weight * 9.81 * (L_m / 2) * 0.2) * 1.4 * sf;
+        const t_open = Math.sqrt((2 * 1.571) / (motorT / inertia)) * 3.2;
+        duration = t_open * 1000;
+
+        document.getElementById('resTorque').textContent = netTorque.toFixed(1) + " Nm";
+        document.getElementById('resTime').textContent = Math.max(1.5, t_open).toFixed(2) + "s";
+        document.getElementById('l1_val').textContent = l1_cm + " cm";
+
+        const pivotY_px = pFFLCM * SCALE;
+        document.getElementById('housing').style.bottom = GROUND_Y + 'px';
+        document.getElementById('housing').style.height = (pivotY_px + 20) + 'px';
+        document.getElementById('pivotVisual').style.bottom = (GROUND_Y + pivotY_px) + 'px';
+        document.getElementById('armRoot').style.bottom = (GROUND_Y + pivotY_px) + 'px';
+        document.getElementById('dimFFL').style.bottom = GROUND_Y + 'px';
+        document.getElementById('dimFFL').style.height = pivotY_px + 'px';
+        document.getElementById('dimFFLText').textContent = pFFLCM + " cm";
+        document.getElementById('dimFFLH').style.bottom = (GROUND_Y + pivotY_px) + 'px';
+        document.getElementById('lshLine').style.bottom = (GROUND_Y + lshCM * SCALE) + 'px';
+        document.getElementById('lshLabel').textContent = "LSH: " + lshCM + " cm";
+        document.getElementById('curbVisual').style.left = (135 + roadCM * SCALE) + 'px';
+        document.getElementById('curbVisual').style.height = (pivotY_px + 10) + 'px';
+
+        const type = document.getElementById('armType').value;
+        const s1_px = l1_cm * SCALE;
+        const s2_px = Math.max(0, (armLengthCM - l1_cm) * SCALE);
+        document.getElementById('seg1').style.width = (type === 'straight' ? armLengthCM * SCALE : s1_px) + 'px';
+        document.getElementById('seg2').style.width = (type === 'straight' ? 0 : s2_px) + 'px';
+        document.getElementById('jointVis').style.display = (type === 'straight' ? 'none' : 'block');
+
+        render(currentAngle);
+    }
+
+    function animateBarrier(dir) {
+        if (direction === dir) return;
+        direction = dir;
+        const startState = currentAngle / 90;
+        const progress = (dir === 'open') ? startState : 1 - startState;
+        startTime = performance.now() - (progress * duration);
+        requestAnimationFrame(step);
+    }
+
+    function step(timestamp) {
+        if (direction === 'stop') return;
+        let elapsed = timestamp - startTime;
+        let p = Math.min(elapsed / duration, 1);
+        currentAngle = (direction === 'open') ? p * 90 : (1 - p) * 90;
+        render(currentAngle);
+        document.getElementById('timer').textContent = (p * duration / 1000).toFixed(2) + "s";
+        if (p < 1) requestAnimationFrame(step);
+        else direction = 'stop';
+    }
+
+    function stopAnimation() { direction = 'stop'; }
+
+    function render(deg) {
+        const type = document.getElementById('armType').value;
+        const lshCM = parseFloat(document.getElementById('lshCM').value);
+        const pivotFFLCM = parseFloat(document.getElementById('pivotFFLCM').value);
+        const l1_cm = parseFloat(document.getElementById('l1_range').value);
+        const armLengthCM = parseFloat(document.getElementById('armLengthCM').value);
+        
+        document.getElementById('armRoot').style.transform = `rotate(${-deg}deg)`;
+        
+        let highestPoint = 0;
+        const rad = deg * (Math.PI / 180);
+        const thicknessOffset = (ARM_THICKNESS_CM / 2);
+
+        if (type === 'articulated') {
+            document.getElementById('seg2').style.transform = `rotate(${deg}deg)`;
+            const jointH = pivotFFLCM + (l1_cm * Math.sin(rad)) + thicknessOffset;
+            const tipH = pivotFFLCM + (l1_cm * Math.sin(rad)) + thicknessOffset; 
+            highestPoint = Math.max(jointH, tipH);
+        } else {
+            document.getElementById('seg2').style.transform = `rotate(0deg)`;
+            highestPoint = pivotFFLCM + (armLengthCM * Math.sin(rad)) + thicknessOffset;
+        }
+
+        const warningBox = document.getElementById('collision-warning');
+        if (highestPoint >= lshCM) {
+            warningBox.style.display = 'block';
+        } else {
+            warningBox.style.display = 'none';
+        }
+    }
+
+    window.onload = calculate;
+</script>
+</body>
+</html>
